@@ -1,0 +1,36 @@
+# Assembly name:  ASM2792064v1
+# Organism name:  Caenorhabditis nigoni (nematodes)
+# Infraspecific name:  strain=JU1421
+# Sex:  hermaphrodite
+# Taxid:          1611254
+# BioSample:      SAMN32595025
+# BioProject:     PRJNA917437
+# Submitter:      Hong Kong Baptist University
+# Date:           2023-01-19
+# Assembly type:  haploid
+# Release type:   major
+# Assembly level: Chromosome
+# Genome representation: full
+# Assembly method: flye v. 2.9.1
+# Expected final version: yes
+# Genome coverage: 80.0x
+# Sequencing technology: Oxford Nanopore
+# RefSeq category: Reference Genome
+# GenBank assembly accession: GCA_027920645.1
+#
+## Assembly-Units:
+## GenBank Unit Accession	RefSeq Unit Accession	Assembly-Unit name
+## GCA_027920655.1		Primary Assembly
+#
+# Ordered by chromosome/plasmid; the chromosomes/plasmids are followed by
+# unlocalized scaffolds.
+# Unplaced scaffolds are listed at the end.
+# RefSeq is equal or derived from GenBank object.
+#
+# Sequence-Name	Sequence-Role	Assigned-Molecule	Assigned-Molecule-Location/Type	GenBank-Accn	Relationship	RefSeq-Accn	Assembly-Unit	Sequence-Length	UCSC-style-name
+I	assembled-molecule	I	Chromosome	CP115864.1	<>	na	Primary Assembly	17659879	na
+II	assembled-molecule	II	Chromosome	CP115865.1	<>	na	Primary Assembly	20054978	na
+III	assembled-molecule	III	Chromosome	CP115866.1	<>	na	Primary Assembly	16929140	na
+IV	assembled-molecule	IV	Chromosome	CP115867.1	<>	na	Primary Assembly	20457831	na
+V	assembled-molecule	V	Chromosome	CP115868.1	<>	na	Primary Assembly	24353328	na
+X	assembled-molecule	X	Chromosome	CP115869.1	<>	na	Primary Assembly	29053730	na

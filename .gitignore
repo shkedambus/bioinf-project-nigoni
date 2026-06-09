@@ -1,0 +1,22 @@
+# крупный геном: в репозитории лежит сжатая версия data/genome.fna.gz (~39 МБ)
+data/genome.fna
+
+# промежуточные/кэш (генерируются ноутбуком, в репозитории не нужны)
+aug/
+features/
+zhunt/
+group/_prom.bed
+group/_tmp.bed
+
+# scratch
+_remaining.bed
+_rest.bed
+_shuf.bed
+_zdna_raw.bed
+*.Z-SCORE
+.mypy_cache/
+__pycache__/
+*.pyc
+
+# референс-ноутбук друга (C. remanei) — не часть моей индивидуальной сдачи
+daniel_code.ipynb
