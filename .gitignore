@@ -8,6 +8,10 @@ zhunt/
 group/_prom.bed
 group/_tmp.bed
 
+# индексы/БД, которые пересоздаются инструментами
+*.fai
+group/nigoni_db.*
+
 # scratch
 _remaining.bed
 _rest.bed

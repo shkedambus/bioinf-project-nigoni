@@ -1,5 +1,5 @@
-"""Генератор адаптированного ноутбука для Caenorhabditis nigoni (GCA_027920645.1)."""
-import json, nbformat as nbf  # nbformat may be missing; fallback below
+"""Генератор ноутбука для анализа Caenorhabditis nigoni (GCA_027920645.1)."""
+import json
 
 def md(t): return {"cell_type":"markdown","metadata":{},"source":t}
 def code(t): return {"cell_type":"code","metadata":{},"execution_count":None,"outputs":[],"source":t}
@@ -7,62 +7,58 @@ def code(t): return {"cell_type":"code","metadata":{},"execution_count":None,"ou
 cells = []
 
 # ---- 0. Заголовок ----
-cells.append(md(r"""# Индивидуальная часть проекта — *Caenorhabditis nigoni*
+cells.append(md(r"""# Индивидуальная часть проекта: *Caenorhabditis nigoni*
 
 **Сборка:** `GCA_027920645.1` (ASM2792064v1), GenBank, штамм **JU1421**
-**Организм:** *Caenorhabditis nigoni* — свободноживущая почвенная нематода, ближайший родственник *C. briggsae* (клада *Elegans*).
+**Организм:** *Caenorhabditis nigoni* - свободноживущая почвенная нематода, ближайший родственник *C. briggsae* (клада *Elegans*).
 
 | Параметр | Значение |
 |---|---|
 | Уровень сборки | Chromosome (6 хромосом: I–V, X) |
 | Длина генома | ~128.5 Мб |
-| Scaffold N50 | 20.46 Мб (геном **не** фрагментирован) |
+| Scaffold N50 | 20.46 Мб; геном не фрагментирован |
 | Contig N50 | 3.97 Мб |
 | GC-состав | 37.5 % |
-| Доля N (gaps) | 39.7 кб (~0.03 %) — для аннотации пригоден |
-| Аннотация NCBI | **отсутствует** (GenBank-сборка, 0 генов) → аннотируем **AUGUSTUS** |
+| Доля N (gaps) | 39.7 кб (~0.03 %) |
+| Аннотация NCBI | отсутствует (GenBank-сборка, 0 генов); аннотация выполнена AUGUSTUS |
 | Среда обитания | почва / гниющая органика, ~20 °C |
 
-> **Главное отличие от RefSeq-варианта** (как у *C. remanei*, `GCF_…`): у GenBank-сборки `GCA_027920645.1`
-> **нет ни GFF-аннотации, ни протеома**. Поэтому ген-предсказание делаем локально программой
-> **AUGUSTUS** со встроенной моделью `caenorhabditis` (без лицензии, без обучения) — пункт 2 задания
-> («скачиваем аннотацию **или делаем через GeneMark**»). Из предсказания получаем GFF и протеом.
+У GenBank-сборки `GCA_027920645.1` на NCBI FTP есть последовательность генома, но нет
+GFF-аннотации и протеома. Поэтому гены предсказываются локально программой AUGUSTUS
+со встроенной моделью `caenorhabditis`; из предсказания получаются GFF и протеом.
 
 ## Что и откуда скачиваем (NCBI FTP `GCA_027920645.1_ASM2792064v1`)
-1. **`*_genomic.fna.gz`** — последовательность генома (FASTA). *(GFF и протеома на FTP нет.)*
+1. `*_genomic.fna.gz` - последовательность генома (FASTA).
 
 ## План
-0. Установка инструментов · 1. Скачивание генома · 2. Статистика генома
-2.5 **Аннотация генов (AUGUSTUS)** → GFF + протеом
-3. Эпигенетические гены (Pfam/HMMER) · 4. G-квадруплексы · 5. Z-ДНК (zhunt)
-6. Распределение структур по геному · 7. Сравнение с фоном · 8. Итоги
+0. Установка инструментов; 1. Скачивание генома; 2. Статистика генома;
+2.5. Аннотация генов (AUGUSTUS); 3. Эпигенетические гены (Pfam/HMMER);
+4. G-квадруплексы; 5. Z-ДНК (zhunt); 6. Распределение структур по геному;
+7. Сравнение с фоном; 8. Итоги.
 
-> **TEST_MODE** (ячейка с путями): при `True` тяжёлые шаги (AUGUSTUS, zhunt, G4, таблицы)
-> считаются только по хромосомам из `TEST_CHROMS` — удобно проверить пайплайн за ~30–45 мин.
-> Для полного генома поставьте `TEST_MODE = False`."""))
+Параметр `TEST_MODE` ограничивает тяжелые шаги хромосомами из `TEST_CHROMS`.
+Для анализа полного генома используется `TEST_MODE = False`."""))
 
 # ---- 0. Установка ----
 cells.append(md(r"""## 0. Установка инструментов
 
-Платформа — **Linux** (а не macOS, как в исходной тетрадке с Homebrew). CLI-инструменты
-(`augustus`, `bedtools`, `hmmer`) ставим через **conda/mamba (bioconda)**. `hmmsearch` может уже
-стоять в системе. Все бинарники лежат в conda-окружении; чтобы ядро ноутбука их видело, в первой
-ячейке добавляем путь окружения в `PATH` и задаём `AUGUSTUS_CONFIG_PATH`."""))
+Платформа: Linux. CLI-инструменты (`augustus`, `bedtools`, `hmmer`) устанавливаются
+через conda/mamba (bioconda). Чтобы ядро ноутбука находило исполняемые файлы и модели
+AUGUSTUS, в `PATH` добавляется путь conda-окружения и задается `AUGUSTUS_CONFIG_PATH`."""))
 
 cells.append(code("%pip install -q pandas openpyxl"))
 
 cells.append(code(r"""import os
-# Бинарники augustus/bedtools/getAnnoFasta.pl и модели AUGUSTUS лежат в conda-окружении.
-# Подставьте свой префикс окружения, если он другой:
+# Путь к conda-окружению с augustus/bedtools/hmmer.
 CONDA_PREFIX = "/home/donskoydmv/miniforge3"
 os.environ["PATH"] = f"{CONDA_PREFIX}/bin:" + os.environ["PATH"]
 os.environ["AUGUSTUS_CONFIG_PATH"] = f"{CONDA_PREFIX}/config"
 print("PATH ok; AUGUSTUS_CONFIG_PATH =", os.environ["AUGUSTUS_CONFIG_PATH"])"""))
 
 cells.append(code(r"""%%bash
-# идемпотентная установка: если инструменты уже есть — ничего не делаем
+# Установка пропускается, если все нужные инструменты уже доступны.
 if command -v augustus >/dev/null && command -v bedtools >/dev/null && command -v hmmsearch >/dev/null; then
-  echo "инструменты на месте"
+  echo "tools found"
 else
   mamba install -y -c bioconda -c conda-forge augustus bedtools hmmer
 fi"""))
@@ -83,16 +79,16 @@ PROT   = "data/proteome.faa"  # будет создан AUGUSTUS (getAnnoFasta)
 SIZES  = "data/genome.sizes"
 
 # --- режим теста ---------------------------------------------------------
-# TEST_MODE=True  -> тяжёлые шаги только по TEST_CHROMS (быстрая проверка)
+# TEST_MODE=True  -> тяжелые шаги только по TEST_CHROMS
 # TEST_MODE=False -> полный геном (6 хромосом)
 TEST_MODE   = False            # False -> полный геном (6 хромосом); True -> только TEST_CHROMS
-TEST_CHROMS = ["CP115869.1"]   # хромосома X — самая длинная (29 Мб); используется при TEST_MODE=True"""))
+TEST_CHROMS = ["CP115869.1"]   # хромосома X; используется при TEST_MODE=True"""))
 
 # ---- 1. Скачивание ----
 cells.append(md(r"""## 1. Скачивание генома
 
 У GenBank-сборки на FTP есть только последовательность (`*_genomic.fna.gz`).
-Аннотацию и протеом получим сами в разделе 2.5."""))
+Аннотация и протеом создаются в разделе 2.5."""))
 
 cells.append(code(r"""%%bash
 mkdir -p data
@@ -142,26 +138,25 @@ print(f"N50: {n50:,} bp")
 for k,v in sorted(CHROM_SIZES.items(), key=lambda x:-x[1]):
     print(f"   {k:16} {v:>12,} bp")
 
-# genome.sizes — только по рабочим хромосомам (для bedtools complement/shuffle)
+# genome.sizes содержит только рабочие хромосомы для bedtools complement/shuffle.
 with open(SIZES, "w") as f:
     for k in WORK_CHROMS:
         f.write(f"{k}\t{CHROM_SIZES[k]}\n")
 print("\nрабочих хромосом (WORK_CHROMS):", WORK_CHROMS, "| TEST_MODE =", TEST_MODE)"""))
 
 # ---- 2.5 Аннотация AUGUSTUS ----
-cells.append(md(r"""## 2.5. Аннотация генов — AUGUSTUS (модель `caenorhabditis`)
+cells.append(md(r"""## 2.5. Аннотация генов: AUGUSTUS (модель `caenorhabditis`)
 
-У GenBank-сборки аннотации нет → предсказываем гены локально. **AUGUSTUS** имеет встроенную
-обученную модель `caenorhabditis` (на *C. elegans*), что идеально подходит для *C. nigoni* —
-ни лицензии, ни обучения не требуется.
+Так как у GenBank-сборки нет готовой аннотации, гены предсказываются локально.
+AUGUSTUS запускается со встроенной моделью `caenorhabditis`.
 
-- Запускаем **по одной хромосоме параллельно** (по процессу на хромосому) — упирается в самую
-  длинную (~26 мин на 29 Мб на этой машине), полный геном ~26 мин на 16 ядрах.
+- Запуск выполняется по одной хромосоме на процесс.
 - `--gff3=on` даёт GFF3 с признаками `gene, transcript, CDS, intron, five/three_prime_utr,
-  transcription_start_site`. UTR включён → у генов есть настоящий TSS (нужен для промоторов).
-- ID генов AUGUSTUS нумерует заново в каждом запуске (`g1, g2, …`), поэтому при склейке
-  **префиксуем ID именем хромосомы**, чтобы не было коллизий.
-- Протеом берём через `getAnnoFasta.pl` (имена белков = ID транскриптов, напр. `…_g1.t1`)."""))
+  transcription_start_site`. UTR учитываются при построении промоторов.
+- ID генов AUGUSTUS нумерует заново в каждом запуске (`g1, g2, ...`), поэтому при склейке
+  ID получают префикс с именем хромосомы.
+- Протеом извлекается через `getAnnoFasta.pl`; имена белков совпадают с ID транскриптов
+  (например, `..._g1.t1`)."""))
 
 cells.append(code(r"""# одна FASTA на хромосому + параллельный запуск AUGUSTUS
 Path("aug").mkdir(exist_ok=True)
@@ -171,7 +166,7 @@ for c in WORK_CHROMS:
 procs = {}
 for c in WORK_CHROMS:
     gff = Path(f"aug/{c}.gff")
-    if gff.exists() and gff.stat().st_size > 0:        # кэш: не пересчитываем
+    if gff.exists() and gff.stat().st_size > 0:
         print("пропуск (GFF уже есть):", c); continue
     out = open(f"aug/{c}.gff", "w"); err = open(f"aug/{c}.err", "w")
     procs[c] = (subprocess.Popen(
@@ -213,12 +208,13 @@ print(f"Протеом: {PROT}  | белков: {n_prot:,}")"""))
 # ---- 3. Эпигенетические гены ----
 cells.append(md(r"""## 3. Эпигенетические гены: поиск ≥10 семейств по Pfam/HMMER
 
-**Логика:** протеом → `hmmsearch` против профилей выбранных Pfam-семейств →
-сопоставляем найденные белки с генами (через GFF) → таблица «семейство–ген».
+Протеом сравнивается с HMM-профилями выбранных Pfam-семейств программой `hmmsearch`.
+Найденные белки сопоставляются с генами по GFF, после чего формируется таблица
+"семейство - ген".
 
-Профили Pfam тянем поштучно из InterPro (`…?annotation=hmm`).
+Профили Pfam скачиваются из InterPro (`...?annotation=hmm`).
 
-Семейства подобраны из листа **selected** и покрывают требуемые группы:
+Семейства подобраны из листа `selected` и покрывают требуемые группы:
 ДНК-метилтрансферазы, модификации гистонов (write/erase/read), гистон-подобные белки."""))
 
 cells.append(code(r"""FAMILIES = [
@@ -245,7 +241,7 @@ ACCS = " ".join(f[0] for f in FAMILIES)
 print(f"Семейств: {len(FAMILIES)} (требовалось >=10)")
 fam_df"""))
 
-cells.append(md("Скачиваем HMM-профили семейств из InterPro и собираем в `hmm/epi.hmm`"))
+cells.append(md("Скачивание HMM-профилей семейств из InterPro и объединение в `hmm/epi.hmm`."))
 
 cells.append(code(r"""!mkdir -p hmm
 !rm -f hmm/epi.hmm
@@ -253,7 +249,7 @@ for acc in ACCS.split():
     !curl -sL "https://www.ebi.ac.uk/interpro/api/entry/pfam/{acc}?annotation=hmm" | gunzip >> hmm/epi.hmm
 !grep -c '^NAME' hmm/epi.hmm"""))
 
-cells.append(md("hmmsearch: профили семейств (query) против протеома (db); порог — gathering (`--cut_ga`)"))
+cells.append(md("`hmmsearch`: профили семейств как query, протеом как database; порог `--cut_ga`."))
 
 cells.append(code(r"""!hmmsearch --cut_ga --noali --domtblout epi_hits.domtbl hmm/epi.hmm {PROT} > /dev/null
 !echo "готово: $(grep -vc '^#' epi_hits.domtbl) строк попаданий" """))
@@ -265,17 +261,18 @@ with open("epi_hits.domtbl") as f:
             continue
         c = line.split()
         if len(c) < 13: continue
-        # c[3]=имя HMM-модели, c[4]=Pfam-accession (PFxxxxx.вер), c[6]=E-value
+        # c[3] = HMM name, c[4] = Pfam accession (PFxxxxx.version), c[6] = E-value
         hits.append((c[0], c[3], c[4].split(".")[0], float(c[6])))
 hits_df = pd.DataFrame(hits, columns=["protein","family","acc","evalue"]).drop_duplicates(["protein","acc"])
 print(f"попаданий белок-семейство: {len(hits_df)}; уникальных белков: {hits_df.protein.nunique()}")
 hits_df.family.value_counts()"""))
 
-cells.append(md(r"""Сопоставление белок → ген через GFF.
+cells.append(md(r"""Сопоставление белков с генами через GFF.
 
-> Отличие от RefSeq-версии: у AUGUSTUS в CDS **нет** `protein_id`, а имя белка из `getAnnoFasta`
-> совпадает с **ID транскрипта** (`…_g1.t1`). Поэтому: белок → транскрипт (тождество) →
-> ген (`transcript.Parent`). У генов AUGUSTUS нет `Name`, поэтому имя гена = его ID."""))
+В CDS-записях AUGUSTUS нет `protein_id`, а имя белка из `getAnnoFasta` совпадает
+с ID транскрипта (`..._g1.t1`). Поэтому сопоставление идет по цепочке:
+белок = транскрипт, затем `transcript.Parent` = ген. Если у гена нет атрибута `Name`,
+используется его ID."""))
 
 cells.append(code(r"""def parse_attrs(s):
     return dict(kv.split("=",1) for kv in s.split(";") if "=" in kv)
@@ -295,9 +292,9 @@ with open(GFF) as f:
         elif ftype in ("transcript", "mRNA"):
             tx2gene[attr.get("ID")] = attr.get("Parent")
 
-def protein_to_gene(p):           # p — это ID транскрипта (…_g1.t1)
+def protein_to_gene(p):           # p is transcript ID (..._g1.t1)
     g = tx2gene.get(p)
-    if g is None and ".t" in p:   # запасной разбор: …_g1.t1 -> …_g1
+    if g is None and ".t" in p:
         g = p.rsplit(".t", 1)[0]
     return g, gene_name.get(g, g)
 
@@ -305,9 +302,9 @@ hits_df[["gene_id","gene"]] = hits_df.protein.apply(lambda p: pd.Series(protein_
 print("белков сопоставлено с генами:", hits_df.gene_id.notna().sum(), "/", len(hits_df))
 hits_df.head()"""))
 
-cells.append(md("Итоговая таблица «Проверяемое семейство — Ген — Координаты»"))
+cells.append(md('Итоговая таблица "Проверяемое семейство - Ген - Координаты".'))
 
-cells.append(code(r"""acc2info = {acc:(name,desc,cat) for acc,name,desc,cat in FAMILIES}  # ключ — Pfam accession
+cells.append(code(r"""acc2info = {acc:(name,desc,cat) for acc,name,desc,cat in FAMILIES}
 rows = []
 for _, r in hits_df.iterrows():
     name, desc, cat = acc2info.get(r.acc, (r.family, "", ""))
@@ -332,12 +329,12 @@ epi_table.head(30)"""))
 cells.append(md(r"""## 4. G-квадруплексы
 
 Паттерн: `(G{3,5}[ATGC]{1,7}){3,}G{3,5}`.
-- ищем на **обоих** стрендах: «+» — по G-паттерну, «−» — по комплементарному
+- поиск выполняется на обоих стрендах: "+" по G-паттерну, "-" по комплементарному
   C-паттерну `(C{3,5}[ATGC]{1,7}){3,}C{3,5}` на той же (плюс-)цепи;
-- последовательность в **верхнем регистре** (учёт регистра);
+- последовательность приводится к верхнему регистру;
 - считаем только по рабочим хромосомам `WORK_CHROMS`.
 
-Результат — `g4.bed` (BED6, координаты 0-based)."""))
+Результат записывается в `g4.bed` (BED6, координаты 0-based)."""))
 
 cells.append(code(r"""g4_plus  = re.compile(r"(G{3,5}[ATGC]{1,7}){3,}G{3,5}")
 g4_minus = re.compile(r"(C{3,5}[ATGC]{1,7}){3,}C{3,5}")"""))
@@ -359,28 +356,28 @@ print("  по стрендам:", Counter(r[3] for r in g4_rows))
 print("  плотность: %.1f на Мб" % (len(g4_rows)/(work_len/1e6)))"""))
 
 # ---- 5. Z-DNA ----
-cells.append(md(r"""## 5. Z-ДНК — `zhunt` (фильтр z-score > 400)
+cells.append(md(r"""## 5. Z-ДНК: `zhunt` (фильтр z-score > 400)
 
 Компилируем `zhun3.c` (Ho Lab). Запуск: `zhunt windowsize minsize maxsize file`.
 
-**Формат `<file>.Z-SCORE`:** шапка `имя seqlen fromdin todin`, далее по строке на нуклеотид
+Формат `<file>.Z-SCORE`: шапка `имя seqlen fromdin todin`, далее по строке на нуклеотид
 (строка j = позиция j, 0-based), 4 колонки: `bestdl  slope  Z-Hunt-score  antisyn`.
-Третья колонка — **Z-Hunt score**; фильтруем её по **> 400** (порог из методики ZDNABERT,
+Третья колонка содержит Z-Hunt score; используется фильтр > 400 (порог из методики ZDNABERT,
 Beknazarov et al. 2020).
 
-`zhunt` после расчёта открывает интерактивное меню → запускаем со вводом из `/dev/null`.
-Параметры (для отчёта): **windowsize=12, min=8, max=12**. Считаем по `WORK_CHROMS`."""))
+`zhunt` после расчета открывает интерактивное меню, поэтому запускается со вводом
+из `/dev/null`. Параметры: `windowsize=12`, `min=8`, `max=12`. Расчет идет по `WORK_CHROMS`."""))
 
 cells.append(code(r"""%%bash
 mkdir -p zhunt
 [ -x zhunt/zhunt ] && { echo "zhunt уже собран"; exit 0; }
 curl -sL https://raw.githubusercontent.com/Ho-Lab-Colostate/zhunt/master/zhun3.c -o zhunt/zhun3.c
-# ВАЖНО: zhun3.c (старый код) на современном Linux падает с 'buffer overflow detected',
-# если собрать обычным cc. Отключаем _FORTIFY_SOURCE и stack-protector — тогда работает.
+# zhun3.c на современном Linux может завершаться с 'buffer overflow detected';
+# для запуска отключаются _FORTIFY_SOURCE и stack-protector.
 cc -O2 -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0 -fno-stack-protector -o zhunt/zhunt zhunt/zhun3.c -lm
 echo "compiled: $([ -x zhunt/zhunt ] && echo yes || echo no)" """))
 
-cells.append(md("готовим по одному файлу-последовательности на хромосому (N→A, координаты 1:1)"))
+cells.append(md("Подготовка одного файла-последовательности на хромосому: N заменяется на A, координаты сохраняются."))
 
 cells.append(code(r"""CHROMS = WORK_CHROMS
 for chrom in CHROMS:
@@ -388,16 +385,16 @@ for chrom in CHROMS:
     (Path("zhunt")/f"{chrom}.seq").write_text(safe + "\n")
 print("подготовлено .seq:", len(CHROMS))"""))
 
-cells.append(md("запуск zhunt по каждой хромосоме (последовательно; долго — ~18 мин на 29 Мб)"))
+cells.append(md("Запуск `zhunt` по каждой хромосоме."))
 
 cells.append(code(r"""for chrom in CHROMS:
     z = Path("zhunt")/f"{chrom}.seq.Z-SCORE"
-    if z.exists() and z.stat().st_size > 0:           # кэш
+    if z.exists() and z.stat().st_size > 0:
         print("zhunt пропуск (есть):", chrom); continue
     print("zhunt:", chrom)
     !cd zhunt && ./zhunt 12 8 12 "{chrom}.seq" < /dev/null > /dev/null 2>&1"""))
 
-cells.append(md("фильтр Z-Hunt score > 400, координаты в `_zdna_raw.bed`"))
+cells.append(md("Фильтр Z-Hunt score > 400; координаты записываются в `_zdna_raw.bed`."))
 
 cells.append(code(r"""ZSCORE_MIN = 400
 with open("_zdna_raw.bed", "w") as bed:
@@ -415,31 +412,31 @@ with open("_zdna_raw.bed", "w") as bed:
                     n += 1
         print(f"  {chrom}: позиций z>{ZSCORE_MIN} = {n:,}")"""))
 
-cells.append(md("сливаем соседние позиции в Z-ДНК-участки (score = макс. z-score)"))
+cells.append(md("Соседние позиции объединяются в Z-ДНК-участки; score равен максимальному z-score."))
 
 cells.append(code(r"""!sort -k1,1 -k2,2n _zdna_raw.bed | bedtools merge -c 4 -o max | awk 'BEGIN{OFS="\t"}{print $1,$2,$3,"Z_"NR,$4,"+"}' > zdna_zhunt.bed
 !echo "Z-ДНК участков: $(wc -l < zdna_zhunt.bed)" """))
 
 cells.append(md(r"""### (Опционально) ZDNABERT
 Альтернативный предсказатель Z-ДНК на трансформере (PyTorch + веса, желателен GPU).
-Для зачёта достаточно `zhunt`. При запуске режьте хромосому на куски (во избежание OOM)
-и результат сохраните в `zdna_zdnabert.bed`."""))
+Для отчета используется `zhunt`. При запуске ZDNABERT хромосомы нужно делить на куски;
+результат сохраняется в `zdna_zdnabert.bed`."""))
 
 # ---- 6. Распределение ----
 cells.append(md(r"""## 6. Распределение структур по геному
 
 Из GFF (AUGUSTUS) строим BED участков: **Exons, Introns, Promoters (1000 bp вверх от TSS),
-Downstream (200 bp), Intergenic** — и считаем, куда попали структуры.
+Downstream (200 bp), Intergenic**. Затем структуры классифицируются по пересечению с ними.
 
-> Отличие от RefSeq-версии: AUGUSTUS **не выдаёт признак `exon`**. Поэтому экзоны собираем
-> как объединение `CDS + 5'/3'-UTR` каждого транскрипта; интроны — промежутки между
-> экзонными фрагментами (как в исходной тетрадке).
+В GFF от AUGUSTUS нет признака `exon`, поэтому экзоны собираются как объединение
+`CDS + 5'/3'-UTR` каждого транскрипта. Интроны определяются как промежутки между
+экзонными фрагментами.
 
-- **Таблица 1** — число и доля самих структур по участкам (структура → один участок по приоритету
+- Таблица 1: число и доля самих структур по участкам; одна структура относится к первому по приоритету
   Exon>Intron>Promoter>Downstream>Intergenic).
-- **Таблица 2** — число и доля участков, содержащих ≥1 структуру."""))
+- Таблица 2: число и доля участков, содержащих >=1 структуру."""))
 
-cells.append(code(r"""# координаты фичей из GFF (AUGUSTUS): exon = CDS + UTR
+cells.append(code(r"""# Координаты признаков из GFF (AUGUSTUS): exon = CDS + UTR.
 genes, exons_by_rna = [], defaultdict(list)
 with open(GFF) as f:
     for line in f:
@@ -482,7 +479,7 @@ write_bed("features/downstream.bed", downstream)
 write_bed("features/genes.bed", gene_iv)
 print("BED участков записаны в features/")"""))
 
-cells.append(code(r"""# сортировка + слияние перекрытий; межгенник = геном минус гены
+cells.append(code(r"""# Сортировка, слияние перекрытий; межгенник = геном минус гены.
 for name in ["exons","introns","promoters","downstream","genes"]:
     !sort -k1,1 -k2,2n features/{name}.bed | bedtools merge -i - > features/{name}.merged
     !mv features/{name}.merged features/{name}.bed
@@ -492,13 +489,13 @@ for name in ["exons","introns","promoters","downstream","intergenic"]:
     n = sum(1 for _ in open(f"features/{name}.bed"))
     print(f"{name:12} участков: {n:>8,}")"""))
 
-cells.append(code(r"""# приоритет отнесения структуры к ОДНОМУ участку
+cells.append(code(r"""# Приоритет отнесения структуры к одному участку.
 PRIORITY = [("Exons","exons"), ("Introns","introns"),
             ("Promoters (1000 up)","promoters"), ("Downstream (200 bp)","downstream"),
             ("Intergenic","intergenic")]
 
 def classify(struct_bed):
-    "Каждую структуру относим к первому по приоритету участку, который она пересекает."
+    "Assign each structure to the first intersecting region by priority."
     assigned = Counter()
     !sort -k1,1 -k2,2n {struct_bed} > _remaining.bed
     total_s = sum(1 for _ in open("_remaining.bed"))
@@ -511,7 +508,7 @@ def classify(struct_bed):
     return assigned, total_s
 
 def regions_with_structure(struct_bed):
-    "Сколько участков каждого типа содержат >=1 структуру."
+    "Count regions of each type that contain at least one structure."
     res = {}
     for label, key in PRIORITY:
         feat = f"features/{key}.bed"
@@ -520,7 +517,7 @@ def regions_with_structure(struct_bed):
         res[label] = (len(hit), n_tot)
     return res"""))
 
-cells.append(code(r"""# Таблица 1: число и доля СТРУКТУР по участкам
+cells.append(code(r"""# Таблица 1: число и доля структур по участкам.
 def table1(struct_bed, name):
     counts, tot = classify(struct_bed)
     return pd.DataFrame({
@@ -533,7 +530,7 @@ TABLE1.to_csv("table1_structures_distribution.csv", index=False)
 print("=== Таблица 1: распределение структур по участкам ===")
 TABLE1"""))
 
-cells.append(code(r"""# Таблица 2: число и доля УЧАСТКОВ, содержащих структуру
+cells.append(code(r"""# Таблица 2: число и доля участков, содержащих структуру.
 def table2(struct_bed, name):
     res = regions_with_structure(struct_bed)
     return pd.DataFrame({
@@ -551,7 +548,8 @@ cells.append(md(r"""## 7. Сравнение с фоном
 
 `bedtools shuffle` случайно перемещает структуры по геному (сохраняя число и длины);
 классифицируем так же и усредняем по нескольким перестановкам.
-**Обогащение** = доля наблюдаемая / доля фоновая (>1 — структуры в участке чаще случайного)."""))
+Обогащение = доля наблюдаемая / доля фоновая. Значение >1 соответствует повышенной
+частоте структуры в участке относительно случайного распределения."""))
 
 cells.append(code(r"""def enrichment_table(struct_bed, name, n_iter=5):
     obs, tot = classify(struct_bed)
@@ -578,12 +576,12 @@ ENRICH"""))
 # ---- 8. Итоги ----
 cells.append(md(r"""## 8. Итоговые файлы для GitHub / README
 
-- `data/genome.fna` — геном; `data/anno.gff`, `data/proteome.faa` — аннотация AUGUSTUS
-- `g4.bed`, `zdna_zhunt.bed` — найденные структуры
-- `epigenetic_genes.csv` — таблица «семейство–ген»
+- `data/genome.fna` - геном; `data/anno.gff`, `data/proteome.faa` - аннотация AUGUSTUS
+- `g4.bed`, `zdna_zhunt.bed` - найденные структуры
+- `epigenetic_genes.csv` - таблица "семейство - ген"
 - `table1_structures_distribution.csv`, `table2_regions_with_structure.csv`, `table1_vs_background.csv`"""))
 
-cells.append(code(r"""print("ИТОГО для отчёта — GCA_027920645.1 (C. nigoni)")
+cells.append(code(r"""print("ИТОГО для отчета: GCA_027920645.1 (C. nigoni)")
 print("="*60)
 print(f"Длина генома          : {total:,} bp,  GC {100*gc/(total-nN):.1f}%,  N50 {n50:,}")
 print(f"Режим                 : {'ТЕСТ ('+','.join(WORK_CHROMS)+')' if TEST_MODE else 'ПОЛНЫЙ ГЕНОМ'}")

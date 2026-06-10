@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Извлекает вклад C. nigoni для групповой части по списку генов.
+"""Извлечение последовательностей C. nigoni для групповой части.
 
-Вход : TSV «<gene_id>\\t<label>» (label — понятное имя, напр. SMC1 / SET_g4586).
+Вход: TSV "<gene_id>\\t<label>" (label: SMC1, SET_g4586 и т.п.).
 Выход (в out_dir):
-  <prefix>.proteins.faa   — белки (самый длинный транскрипт), заголовки >label_Cnigoni
-  <prefix>.promoters.fna  — промоторы (1000 bp до TSS, с учётом цепи)
-  <prefix>.g4_motifs.faa  — G-квадруплексы, попавшие в эти промоторы
-  <prefix>.zdna_motifs.faa— Z-ДНК-участки, попавшие в эти промоторы
+  <prefix>.proteins.faa    - белки (самый длинный транскрипт), заголовки >label_Cnigoni
+  <prefix>.promoters.fna   - промоторы (1000 bp до TSS, с учетом цепи)
+  <prefix>.g4_motifs.faa   - G-квадруплексы в этих промоторах
+  <prefix>.zdna_motifs.faa - Z-ДНК-участки в этих промоторах
 
 Запуск:
   python3 extract_for_group.py genes.tsv --prefix cohesin
@@ -56,7 +56,7 @@ def chrom_sizes():
     return s
 
 def getfasta(bed_lines, strand=False):
-    """bed_lines: list of '\t'-joined BED6; вернёт dict name->seq через bedtools getfasta -name."""
+    """bed_lines: list of tab-delimited BED6 records; returns name -> sequence."""
     if not bed_lines: return {}
     tmp = ROOT/"group/_tmp.bed"
     tmp.write_text("\n".join(bed_lines)+"\n")
@@ -67,11 +67,11 @@ def getfasta(bed_lines, strand=False):
     res, name = {}, None
     for line in out.splitlines():
         if line.startswith(">"): name=line[1:].split("(")[0]; res[name]=""
-        else: res[name]+=line.strip().upper()   # снимаем soft-masking (нижний регистр)
+        else: res[name]+=line.strip().upper()
     return res
 
 def bed_intersect(prom_bed_line, struct_bed):
-    """Вернёт строки struct_bed, пересекающие данный промотор."""
+    """Return records from struct_bed that intersect one promoter."""
     tmp = ROOT/"group/_prom.bed"; tmp.write_text(prom_bed_line+"\n")
     out = subprocess.run(["bedtools","intersect","-u","-a",str(struct_bed),"-b",str(tmp)],
                          capture_output=True, text=True).stdout
@@ -103,7 +103,7 @@ def main():
         if gid not in coords:
             print(f"  ! ген не найден: {gid}", file=sys.stderr); continue
         chrom, s, e, strand = coords[gid]
-        # белок: самый длинный транскрипт
+        # protein: longest transcript
         cand = [t for t in tx.get(gid, []) if t in proteome] or \
                [k for k in proteome if k.startswith(gid+".t")]
         if cand:
