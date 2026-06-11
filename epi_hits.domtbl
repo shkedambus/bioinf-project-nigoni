@@ -321,5 +321,5 @@ CP115867_1_g140.t1   -            290 SNF2-rel_dom         PF00176.30   288   6.
 # Target file:     data/proteome.faa
 # Option settings: hmmsearch --domtblout epi_hits.domtbl --noali --cut_ga hmm/epi.hmm data/proteome.faa 
 # Current dir:     /home/donskoydmv/bioinf
-# Date:            Tue Jun  9 13:45:56 2026
+# Date:            Thu Jun 11 01:43:59 2026
 # [ok]

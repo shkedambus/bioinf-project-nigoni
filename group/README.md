@@ -79,7 +79,7 @@ cat */SMC1*.faa > SMC1.all.faa            # или вручную из out/*.pro
 # 2) выравнивание:
 mafft --auto SMC1.all.faa > SMC1.aln.faa
 # 3) дерево (любой из вариантов):
-FastTree SMC1.aln.faa > SMC1.nwk                       # быстро
+FastTree SMC1.aln.faa > SMC1.nwk
 iqtree -s SMC1.aln.faa -m MFP -B 1000 -T AUTO          # с бутстрепом (IQ-TREE v2/v3)
 
 # --- ВЫРАВНИВАНИЕ G-КВАДРУПЛЕКСОВ ---

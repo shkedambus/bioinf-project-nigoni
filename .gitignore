@@ -12,6 +12,9 @@ group/_tmp.bed
 *.fai
 group/nigoni_db.*
 
+# веса ZDNABERT (339 МБ, качаются gdown) — в репозитории не нужны; скрипт остаётся
+zdnabert/6-new-12w-0/
+
 # scratch
 _remaining.bed
 _rest.bed

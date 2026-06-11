@@ -332,7 +332,7 @@ cells.append(md(r"""## 4. G-квадруплексы
 - поиск выполняется на обоих стрендах: "+" по G-паттерну, "-" по комплементарному
   C-паттерну `(C{3,5}[ATGC]{1,7}){3,}C{3,5}` на той же (плюс-)цепи;
 - последовательность приводится к верхнему регистру;
-- считаем только по рабочим хромосомам `WORK_CHROMS`.
+- анализ ограничивается хромосомами из `WORK_CHROMS`.
 
 Результат записывается в `g4.bed` (BED6, координаты 0-based)."""))
 
@@ -358,7 +358,8 @@ print("  плотность: %.1f на Мб" % (len(g4_rows)/(work_len/1e6)))"""
 # ---- 5. Z-DNA ----
 cells.append(md(r"""## 5. Z-ДНК: `zhunt` (фильтр z-score > 400)
 
-Компилируем `zhun3.c` (Ho Lab). Запуск: `zhunt windowsize minsize maxsize file`.
+Используется `zhun3.c` (Ho Lab), скомпилированный в бинарный файл `zhunt`.
+Формат запуска: `zhunt windowsize minsize maxsize file`.
 
 Формат `<file>.Z-SCORE`: шапка `имя seqlen fromdin todin`, далее по строке на нуклеотид
 (строка j = позиция j, 0-based), 4 колонки: `bestdl  slope  Z-Hunt-score  antisyn`.
@@ -417,15 +418,44 @@ cells.append(md("Соседние позиции объединяются в Z-�
 cells.append(code(r"""!sort -k1,1 -k2,2n _zdna_raw.bed | bedtools merge -c 4 -o max | awk 'BEGIN{OFS="\t"}{print $1,$2,$3,"Z_"NR,$4,"+"}' > zdna_zhunt.bed
 !echo "Z-ДНК участков: $(wc -l < zdna_zhunt.bed)" """))
 
-cells.append(md(r"""### (Опционально) ZDNABERT
-Альтернативный предсказатель Z-ДНК на трансформере (PyTorch + веса, желателен GPU).
-Для отчета используется `zhunt`. При запуске ZDNABERT хромосомы нужно делить на куски;
-результат сохраняется в `zdna_zdnabert.bed`."""))
+cells.append(md(r"""## 5b. Z-ДНК: ZDNABERT (DNABERT)
+
+ZDNABERT (Beknazarov et al. 2023, [mitiau/Z-DNABERT](https://github.com/mitiau/Z-DNABERT))
+использует DNABERT на 6-мерах ДНК и модель, обученную на экспериментальных картах Z-ДНК.
+На выходе получается вероятность Z-формы для позиций последовательности.
+
+Параметры: модель **HG kouzine**, окно **512** токенов (шаг 512-16), порог вероятности
+**0.5**, минимальная длина участка **10**. Запуск выполняется на **GPU**.
+
+**Окружение**:
+```bash
+mamba create -n zdnabert -y python=3.10
+PY=$(conda info --base)/envs/zdnabert/bin/python   # путь к python окружения
+$PY -m pip install torch --index-url https://download.pytorch.org/whl/cu128  # cu128: поддержка Blackwell sm_120
+$PY -m pip install "transformers<5" gdown scipy biopython
+# веса HG-kouzine (gdown id из ZDNA-prediction.ipynb) -> zdnabert/6-new-12w-0/
+```
+Расчет вынесен в скрипт `zdnabert/predict_zdnabert.py`: обработка идет по хромосомам,
+6-меры кодируются векторно, предсказание выполняется батчами. Параметры соответствуют
+`ZDNA-prediction.ipynb`: `seq2kmer`, `split_seq`, `stitch`, порог и `min_len`."""))
+
+cells.append(code(r"""# Запуск ZDNABERT через python окружения zdnabert (torch+GPU), результат: zdna_zdnabert.bed.
+ZDNABERT_PY  = "/home/donskoydmv/miniforge3/envs/zdnabert/bin/python"
+ZDNABERT_DIR = "zdnabert/6-new-12w-0"
+if Path("zdna_zdnabert.bed").exists() and Path("zdna_zdnabert.bed").stat().st_size:
+    print("ZDNABERT пропуск (есть zdna_zdnabert.bed):", sum(1 for _ in open("zdna_zdnabert.bed")), "участков")
+elif Path(ZDNABERT_PY).exists() and Path(ZDNABERT_DIR).exists():
+    args = " ".join(WORK_CHROMS)
+    !{ZDNABERT_PY} zdnabert/predict_zdnabert.py {GENOME} {ZDNABERT_DIR} zdna_zdnabert.bed {args}
+    print("ZDNABERT участков:", sum(1 for _ in open("zdna_zdnabert.bed")))
+else:
+    print("ZDNABERT пропущен: нет окружения/весов (см. инструкцию выше). "
+          "Таблицы построятся без колонки ZDNABERT.")"""))
 
 # ---- 6. Распределение ----
 cells.append(md(r"""## 6. Распределение структур по геному
 
-Из GFF (AUGUSTUS) строим BED участков: **Exons, Introns, Promoters (1000 bp вверх от TSS),
+Из GFF (AUGUSTUS) формируются BED-файлы участков: **Exons, Introns, Promoters (1000 bp вверх от TSS),
 Downstream (200 bp), Intergenic**. Затем структуры классифицируются по пересечению с ними.
 
 В GFF от AUGUSTUS нет признака `exon`, поэтому экзоны собираются как объединение
@@ -526,6 +556,8 @@ def table1(struct_bed, name):
         f"Доля ({name})":[round(counts[l]/tot,4) if tot else 0 for l,_ in PRIORITY]})
 
 TABLE1 = table1("g4.bed","G4").merge(table1("zdna_zhunt.bed","Zhunt"), on="Участок")
+if Path("zdna_zdnabert.bed").exists() and Path("zdna_zdnabert.bed").stat().st_size:
+    TABLE1 = TABLE1.merge(table1("zdna_zdnabert.bed","ZDNABERT"), on="Участок")
 TABLE1.to_csv("table1_structures_distribution.csv", index=False)
 print("=== Таблица 1: распределение структур по участкам ===")
 TABLE1"""))
@@ -539,6 +571,8 @@ def table2(struct_bed, name):
         f"Доля участков ({name})":[round(res[l][0]/res[l][1],4) if res[l][1] else 0 for l,_ in PRIORITY]})
 
 TABLE2 = table2("g4.bed","G4").merge(table2("zdna_zhunt.bed","Zhunt"), on="Участок")
+if Path("zdna_zdnabert.bed").exists() and Path("zdna_zdnabert.bed").stat().st_size:
+    TABLE2 = TABLE2.merge(table2("zdna_zdnabert.bed","ZDNABERT"), on="Участок")
 TABLE2.to_csv("table2_regions_with_structure.csv", index=False)
 print("=== Таблица 2: доля участков с >=1 структурой ===")
 TABLE2"""))
@@ -546,8 +580,8 @@ TABLE2"""))
 # ---- 7. Фон ----
 cells.append(md(r"""## 7. Сравнение с фоном
 
-`bedtools shuffle` случайно перемещает структуры по геному (сохраняя число и длины);
-классифицируем так же и усредняем по нескольким перестановкам.
+`bedtools shuffle` случайно перемещает структуры по геному с сохранением числа и длин.
+Полученные наборы классифицируются тем же способом, затем доли усредняются по перестановкам.
 Обогащение = доля наблюдаемая / доля фоновая. Значение >1 соответствует повышенной
 частоте структуры в участке относительно случайного распределения."""))
 
@@ -569,6 +603,8 @@ cells.append(code(r"""def enrichment_table(struct_bed, name, n_iter=5):
     return pd.DataFrame(rows)
 
 ENRICH = enrichment_table("g4.bed","G4").merge(enrichment_table("zdna_zhunt.bed","Zhunt"), on="Участок")
+if Path("zdna_zdnabert.bed").exists() and Path("zdna_zdnabert.bed").stat().st_size:
+    ENRICH = ENRICH.merge(enrichment_table("zdna_zdnabert.bed","ZDNABERT"), on="Участок")
 ENRICH.to_csv("table1_vs_background.csv", index=False)
 print("=== Сравнение распределения структур с фоном ===")
 ENRICH"""))
@@ -577,7 +613,7 @@ ENRICH"""))
 cells.append(md(r"""## 8. Итоговые файлы для GitHub / README
 
 - `data/genome.fna` - геном; `data/anno.gff`, `data/proteome.faa` - аннотация AUGUSTUS
-- `g4.bed`, `zdna_zhunt.bed` - найденные структуры
+- `g4.bed`, `zdna_zhunt.bed`, `zdna_zdnabert.bed` - найденные структуры (G4, Z-ДНК zhunt, Z-ДНК ZDNABERT)
 - `epigenetic_genes.csv` - таблица "семейство - ген"
 - `table1_structures_distribution.csv`, `table2_regions_with_structure.csv`, `table1_vs_background.csv`"""))
 
@@ -588,7 +624,10 @@ print(f"Режим                 : {'ТЕСТ ('+','.join(WORK_CHROMS)+')' if 
 print(f"Генов (AUGUSTUS, GFF) : {sum(1 for l in open(GFF) if l.split(chr(9))[2:3]==['gene']):,}")
 print(f"Эпигенетич. генов     : {epi_table['Название гена'].nunique()} по {epi_table['Проверяемое семейство'].nunique()} семействам")
 print(f"G-квадруплексов        : {len(g4_rows):,}")
-for p in ["data/anno.gff","data/proteome.faa","g4.bed","zdna_zhunt.bed","epigenetic_genes.csv",
+_zb = sum(1 for _ in open('zdna_zdnabert.bed')) if Path('zdna_zdnabert.bed').exists() else 0
+print(f"Z-ДНК zhunt / ZDNABERT : {sum(1 for _ in open('zdna_zhunt.bed')):,} / {_zb:,}")
+for p in ["data/anno.gff","data/proteome.faa","g4.bed","zdna_zhunt.bed","zdna_zdnabert.bed",
+          "epigenetic_genes.csv",
           "table1_structures_distribution.csv","table2_regions_with_structure.csv",
           "table1_vs_background.csv"]:
     print(("  OK  " if Path(p).exists() else "  --  ")+p)"""))
